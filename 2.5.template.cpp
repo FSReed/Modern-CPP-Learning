@@ -52,6 +52,19 @@ auto mul(T... args) {
   return (args * ...);
 }
 
+// Non-type template parameter deduction (非类型模板参数推导)
+// NOTE: C++17: Using auto
+template <typename T, int buf_size>
+class buffer_t {
+private:
+  T data_[buf_size];
+};
+// WARN: A non-type template parameter cannot have type 'double' before C++20
+template <auto val>
+void f() {
+  std::cout << val << std::endl;
+}
+
 int main() {
   auto dark_magic = DarkMagic();
   auto true_magic = TrueMagic<double>();
@@ -59,4 +72,8 @@ int main() {
   printf17(17, "From C++17");
   std::cout << "Sum 1 to 10 = " << sum(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) << std::endl;
   std::cout << "Mul: " << mul(2, 3, 1.4) << std::endl;
+
+  buffer_t<int, 100> buf;
+  f<23>();
+  // f<3.2>(); // illegal before C++20
 }
