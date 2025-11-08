@@ -4,6 +4,8 @@
 #include <vector>
 #include <iostream>
 #include <functional>
+#include <string>
+#include <iomanip>
 
 constexpr int TEST_ROUND = 10;
 constexpr int WIDTH = 8192;
@@ -39,47 +41,61 @@ int main() {
 
   std::cout << "Matrix Size (w x h): " << WIDTH << " x " << HEIGHT << std::endl;
   std::cout << "Test for " << TEST_ROUND << " rounds" << std::endl;
-  std::cout << "Native:\t\t\t ";
-  auto test_time = calc_func(blur_matrix, input, comp);
-  std::cout << "Test time: " << test_time.count() << " ms" << std::endl;
 
-  std::cout << "Redup:\t\t\t ";
-  test_time = calc_func(blur_redup_matrix, input, output);
-  std::cout << "Test time: " << test_time.count() << " ms" << std::endl;
-  if (!check_func(comp, output)) {
-    std::cerr << "Wrong result" << std::endl;
+  // Define a type alias for our function signature to make it cleaner
+  using BlurFunc = std::function<void(std::vector<std::vector<float>> &,
+                                      std::vector<std::vector<float>> &)>;
+
+  // Create a list of all tests, pairing the name with the function
+  std::vector<std::pair<std::string, BlurFunc>> tests = {
+      {"Native", blur_matrix},
+      {"Redup", blur_redup_matrix},
+      {"Cache", blur_cache_locality_matrix},
+      {"Cache Redup", blur_cache_redup_matrix},
+      {"Parallel", blur_parallel_matrix},
+      {"Parallel Cache", blur_parallel_cache_matrix}
+  };
+
+  // --- Automatic Alignment ---
+  // 1. Find the-longest name for alignment
+  size_t max_name_len = 0;
+  for (const auto& test : tests) {
+    if (test.first.length() > max_name_len) {
+      max_name_len = test.first.length();
+    }
   }
+  // Add 2 for the ": "
+  size_t width_for_print = max_name_len + 2;
 
-  output = std::vector(HEIGHT, std::vector<float>(WIDTH, 0.0f));
-  std::cout << "Cache:\t\t\t ";
-  test_time = calc_func(blur_cache_locality_matrix, input, output);
-  std::cout << "Test time: " << test_time.count() << " ms" << std::endl;
-  if (!check_func(comp, output)) {
-    std::cerr << "Wrong result" << std::endl;
-  }
+  // --- Run All Tests in a Single Loop ---
+  for (const auto& test : tests) {
+    const std::string& name = test.first;
+    const BlurFunc& func = test.second;
 
-  output = std::vector(HEIGHT, std::vector<float>(WIDTH, 0.0f));
-  std::cout << "Cache Redup:\t\t ";
-  test_time = calc_func(blur_cache_redup_matrix, input, output);
-  std::cout << "Test time: " << test_time.count() << " ms" << std::endl;
-  if (!check_func(comp, output)) {
-    std::cerr << "Wrong result" << std::endl;
-  }
+    // The "Native" test is special: it populates the 'comp' vector.
+    // All other tests populate the 'output' vector.
+    bool is_native_test = (name == "Native");
 
-  output = std::vector(HEIGHT, std::vector<float>(WIDTH, 0.0f));
-  std::cout << "Parallel:\t\t ";
-  test_time = calc_func(blur_parallel_matrix, input, output);
-  std::cout << "Test time: " << test_time.count() << " ms" << std::endl;
-  if (!check_func(comp, output)) {
-    std::cerr << "Wrong result" << std::endl;
-  }
+    // Choose the correct vector to write to
+    std::vector<std::vector<float>>& current_output = is_native_test ? comp : output;
 
-  output = std::vector(HEIGHT, std::vector<float>(WIDTH, 0.0f));
-  std::cout << "Parallel Cache:\t\t ";
-  test_time = calc_func(blur_parallel_cache_matrix, input, output);
-  std::cout << "Test time: " << test_time.count() << " ms" << std::endl;
-  if (!check_func(comp, output)) {
-    std::cerr << "Wrong result" << std::endl;
+    // Reset the output vector (but not for 'comp')
+    if (!is_native_test) {
+        current_output = std::vector(HEIGHT, std::vector<float>(WIDTH, 0.0f));
+    }
+
+    // 2. Use std::left and std::setw for perfect alignment
+    std::cout << std::left << std::setw(width_for_print) << (name + ":");
+
+    auto test_time = calc_func(func, input, current_output);
+    std::cout << "Test time: " << test_time.count() << " ms" << std::endl;
+
+    // Check the result (skip for "Native" since it's the baseline)
+    if (!is_native_test) {
+      if (!check_func(comp, current_output)) {
+        std::cerr << "--> WRONG RESULT for " << name << std::endl;
+      }
+    }
   }
 
   return 0;
